@@ -1,94 +1,163 @@
-# PRA 6: BACKUP AND RECOVERY
-## Requirements
-- Windows 10/11
-- Windows PowerShell
-- Robocopy (built into Windows)
-
-## 1. Create Folders and Sample Data
-Open PowerShell and run:
+# PRACTICAL 6: BACKUP AND RECOVERY IMPLEMENTATION
+### Step 1: Open Windows PowerShell
+### Step 2: Create the Practical Directory Structure
+**Commands:**
 ```powershell
-
 $Base = "$env:USERPROFILE\Desktop\BackupRecoveryLab"
+New-Item -ItemType Directory -Path $Base -Force
+New-Item -ItemType Directory -Path "$Base\ImportantData" -Force
+New-Item -ItemType Directory -Path "$Base\Backup" -Force
+New-Item -ItemType Directory -Path "$Base\Recovery" -Force
+New-Item -ItemType Directory -Path "$Base\Logs" -Force
+```
+### Step 3: Create Sample Data
+Create sample files representing important data stored in a data center.
+```powershell
 $Source = "$Base\ImportantData"
-
-New-Item -ItemType Directory -Force -Path "$Source\StudentRecords","$Source\Reports","$Base\Backup","$Base\Recovery","$Base\Logs"
-
-Set-Content "$Source\StudentRecords\StudentDetails.txt" "Student ID: 101`nName: Student 1`nCourse: MSc IT CC"
-Set-Content "$Source\Reports\ServerReport.txt" "Server Status: Running`nCPU: 55%`nRAM: 60%"
-Set-Content "$Source\ImportantInformation.txt" "Backup and Recovery Practical"
-
+New-Item -ItemType Directory -Path "$Source\StudentRecords" -Force
+New-Item -ItemType Directory -Path "$Source\Reports" -Force
+Set-Content "$Source\StudentRecords\StudentDetails.txt" "Student ID: 101
+Name: student one 
+Course: MSc IT CC "
+Set-Content "$Source\Reports\ServerReport.txt" "Data Center Server Report
+Server Status: Running
+CPU Usage: 45%
+RAM Usage: 60%"
+Set-Content "$Source\ImportantInformation.txt" "Important Data Center Information
+Backup and Recovery Practical"
 Get-ChildItem $Source -Recurse
 ```
-
-## 2. Perform Full Backup
+### Step 4: Implement Full Backup
+Create a timestamped backup folder and perform the backup.
 
 ```powershell
-$Time = Get-Date -Format "yyyyMMdd_HHmmss"
-$Backup = "$Base\Backup\FullBackup_$Time"
-$BackupLog = "$Base\Logs\Backup_$Time.log"
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$BackupPath = "$Base\Backup\FullBackup_$Timestamp"
+New-Item -ItemType Directory -Path $BackupPath -Force
+New-Item -ItemType Directory -Path "$Base\Logs" -Force
+$BackupLog = "$Base\Logs\Backup_$Timestamp.log"
+robocopy $Source $BackupPath /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$BackupLog"
+$BackupStatus = $LASTEXITCODE
+Write-Host "Backup Exit Code: $BackupStatus"
 
-robocopy $Source $Backup /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$BackupLog"
+if ($BackupStatus -lt 8) {
+    Write-Host "Backup completed successfully."
+}
+else {
+    Write-Host "Backup failed. Check log file."
+}
+```
+### Step 5: Verify the Backup
+```powershell
 
-if ($LASTEXITCODE -ge 8) { throw "Backup Failed!" }
-Write-Host "Backup Successful!"
+Get-ChildItem $BackupPath -Recurse
+$OriginalCount = (Get-ChildItem $Source -File -Recurse).Count
+$BackupCount = (Get-ChildItem $BackupPath -File -Recurse).Count
+Write-Host "Original Files: $OriginalCount"
+Write-Host "Backup Files: $BackupCount"
+if ($OriginalCount -eq $BackupCount) {
+    Write-Host "Backup Verification Successful"
+}
+else {
+    Write-Host "Backup Verification Failed"
+}
 ```
 
-## 3. Verify Backup
-
+**Verify file integrity using hashes:**
 ```powershell
-$Original = (Get-ChildItem $Source -File -Recurse).Count
-$Copied = (Get-ChildItem $Backup -File -Recurse).Count
 
-Write-Host "Original Files: $Original"
-Write-Host "Backup Files: $Copied"
+Get-ChildItem $Source -File -Recurse |
+ForEach-Object {
+    $Relative = $_.FullName.Substring($Source.Length)
+
+    $OriginalHash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+
+    $BackupHash = (Get-FileHash "$BackupPath$Relative" -Algorithm SHA256).Hash
+
+    [PSCustomObject]@{
+        File = $_.Name
+        Integrity = if ($OriginalHash -eq $BackupHash) {"MATCH"} else {"MISMATCH"}
+    }
+}
 ```
-
-Expected: Original Files = 3 and Backup Files = 3.
-
-## 4. Simulate Data Loss
-
+Step 6: Simulate Data Loss
+Delete two original files to simulate accidental data loss.
 ```powershell
+
 Remove-Item "$Source\StudentRecords\StudentDetails.txt"
+
 Remove-Item "$Source\Reports\ServerReport.txt"
 
 Get-ChildItem $Source -Recurse
 ```
-
-## 5. Recover Deleted Files
-
+**Observation:** Two important files have been deleted from the original data directory. However, their backup copies are still available in the backup folder.
+### Step 7: Restore the Deleted Files
+Create a recovery log and restore the backed-up data into the Recovery folder.
 ```powershell
-$RecoveryLog = "$Base\Logs\Recovery_$Time.log"
 
-robocopy $Backup "$Base\Recovery" /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$RecoveryLog"
-
-if ($LASTEXITCODE -ge 8) { throw "Recovery Failed!" }
+$RecoveryLog = "$Base\Logs\Recovery_$Timestamp.log"
+robocopy $BackupPath "$Base\Recovery" /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$RecoveryLog"
+Get-ChildItem "$Base\Recovery" -Recurse
+```
+### Step 8: Restore Data to the Original Locatio
+```powershell
 
 robocopy "$Base\Recovery" $Source /E /Z /R:2 /W:5 /COPY:DAT
-
-Write-Host "Recovery Completed!"
+Get-ChildItem $Source -Recurse
 ```
 
-## 6. Verify Recovery and File Integrity
+### Step 9: Verify the Recovered Data
+Check the number of restored files.
 
 ```powershell
-Get-ChildItem $Source -Recurse
+$RestoredCount = (Get-ChildItem $Source -File -Recurse).Count
+Write-Host "Total Restored Files: $RestoredCount"
+```
+Check the contents of the restored files.
+```powershell
 
 Get-Content "$Source\StudentRecords\StudentDetails.txt"
 Get-Content "$Source\Reports\ServerReport.txt"
+Get-Content "$Source\ImportantInformation.txt"
+```
+Compare the hashes of the backup files with the restored files.
 
-Get-ChildItem $Backup -File -Recurse | ForEach-Object {
-    $Relative = $_.FullName.Substring($Backup.Length)
-    $H1 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
-    $H2 = (Get-FileHash "$Source$Relative" -Algorithm SHA256).Hash
+```powershell
 
+Get-ChildItem $BackupPath -File -Recurse |
+ForEach-Object {
+    $Relative = $_.FullName.Substring($BackupPath.Length)
+    $BackupHash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    $RestoredHash = (Get-FileHash "$Source$Relative" -Algorithm SHA256).Hash
     [PSCustomObject]@{
         File = $_.Name
-        Status = if ($H1 -eq $H2) { "MATCH" } else { "MISMATCH" }
+        RecoveryStatus = if ($BackupHash -eq $RestoredHash) {
+            "SUCCESS"
+        }
+        else {
+            "FAILED"
+        }
     }
 }
-
-Get-ChildItem "$Base\Logs"
 ```
 
-Expected: Three files are restored and all SHA-256 comparisons show MATCH.
+Expected result: All three files should display `SUCCESS`.
+### Step 10: View Backup and Recovery Logs
+```powershell
 
+Get-Content $BackupLog
+
+```
+
+step View the recovery log:
+```powershell
+
+Get-Content $RecoveryLog
+
+```
+List all generated logs:
+```powershell
+
+Get-ChildItem "$Base\Logs"
+
+```
