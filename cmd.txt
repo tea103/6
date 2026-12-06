@@ -5,7 +5,7 @@ $Source="$Base\ImportantData"
 $Time=Get-Date -Format "yyyyMMdd_HHmmss"
 $Backup="$Base\Backup\FullBackup_$Time"
 New-Item -ItemType Directory -Force -Path "$Source\StudentRecords","$Source\Reports","$Base\Backup","$Base\Recovery","$Base\Logs" | Out-Null
-Set-Content "$Source\StudentRecords\StudentDetails.txt" "Student ID: 101`nName: Rahul Sharma`nCourse: MSc IT"
+Set-Content "$Source\StudentRecords\StudentDetails.txt" "Student ID: 101`nName: student one `nCourse: MSc IT CC"
 Set-Content "$Source\Reports\ServerReport.txt" "Server Status: Running`nCPU: 45%`nRAM: 60%"
 Set-Content "$Source\ImportantInformation.txt" "Backup and Recovery Practical"
 robocopy $Source $Backup /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$Base\Logs\Backup_$Time.log"
@@ -34,4 +34,4 @@ Get-ChildItem $Backup -File -Recurse | ForEach-Object {
 
 Write-Host "`n--- LOG FILES ---"
 Get-ChildItem "$Base\Logs"
-Write-Host "`nPRACTICAL 6 COMPLETED!"
+Write-Host "`nPR backup done"
