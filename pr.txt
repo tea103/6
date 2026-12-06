@@ -1,0 +1,94 @@
+# PRA 6: BACKUP AND RECOVERY
+## Requirements
+- Windows 10/11
+- Windows PowerShell
+- Robocopy (built into Windows)
+
+## 1. Create Folders and Sample Data
+Open PowerShell and run:
+```powershell
+
+$Base = "$env:USERPROFILE\Desktop\BackupRecoveryLab"
+$Source = "$Base\ImportantData"
+
+New-Item -ItemType Directory -Force -Path "$Source\StudentRecords","$Source\Reports","$Base\Backup","$Base\Recovery","$Base\Logs"
+
+Set-Content "$Source\StudentRecords\StudentDetails.txt" "Student ID: 101`nName: Student 1`nCourse: MSc IT CC"
+Set-Content "$Source\Reports\ServerReport.txt" "Server Status: Running`nCPU: 55%`nRAM: 60%"
+Set-Content "$Source\ImportantInformation.txt" "Backup and Recovery Practical"
+
+Get-ChildItem $Source -Recurse
+```
+
+## 2. Perform Full Backup
+
+```powershell
+$Time = Get-Date -Format "yyyyMMdd_HHmmss"
+$Backup = "$Base\Backup\FullBackup_$Time"
+$BackupLog = "$Base\Logs\Backup_$Time.log"
+
+robocopy $Source $Backup /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$BackupLog"
+
+if ($LASTEXITCODE -ge 8) { throw "Backup Failed!" }
+Write-Host "Backup Successful!"
+```
+
+## 3. Verify Backup
+
+```powershell
+$Original = (Get-ChildItem $Source -File -Recurse).Count
+$Copied = (Get-ChildItem $Backup -File -Recurse).Count
+
+Write-Host "Original Files: $Original"
+Write-Host "Backup Files: $Copied"
+```
+
+Expected: Original Files = 3 and Backup Files = 3.
+
+## 4. Simulate Data Loss
+
+```powershell
+Remove-Item "$Source\StudentRecords\StudentDetails.txt"
+Remove-Item "$Source\Reports\ServerReport.txt"
+
+Get-ChildItem $Source -Recurse
+```
+
+## 5. Recover Deleted Files
+
+```powershell
+$RecoveryLog = "$Base\Logs\Recovery_$Time.log"
+
+robocopy $Backup "$Base\Recovery" /E /Z /R:2 /W:5 /COPY:DAT "/LOG:$RecoveryLog"
+
+if ($LASTEXITCODE -ge 8) { throw "Recovery Failed!" }
+
+robocopy "$Base\Recovery" $Source /E /Z /R:2 /W:5 /COPY:DAT
+
+Write-Host "Recovery Completed!"
+```
+
+## 6. Verify Recovery and File Integrity
+
+```powershell
+Get-ChildItem $Source -Recurse
+
+Get-Content "$Source\StudentRecords\StudentDetails.txt"
+Get-Content "$Source\Reports\ServerReport.txt"
+
+Get-ChildItem $Backup -File -Recurse | ForEach-Object {
+    $Relative = $_.FullName.Substring($Backup.Length)
+    $H1 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    $H2 = (Get-FileHash "$Source$Relative" -Algorithm SHA256).Hash
+
+    [PSCustomObject]@{
+        File = $_.Name
+        Status = if ($H1 -eq $H2) { "MATCH" } else { "MISMATCH" }
+    }
+}
+
+Get-ChildItem "$Base\Logs"
+```
+
+Expected: Three files are restored and all SHA-256 comparisons show MATCH.
+
